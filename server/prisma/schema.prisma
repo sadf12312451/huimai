@@ -1,0 +1,349 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Building {
+  id        String   @id
+  name      String
+  address   String?
+  floors    Floor[]
+  rooms     Room[]
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("buildings")
+}
+
+model Floor {
+  id          String    @id
+  name        String
+  floorNumber Int       @map("floor_number")
+  buildingId  String    @map("building_id")
+  building    Building  @relation(fields: [buildingId], references: [id])
+  rooms       Room[]
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("floors")
+}
+
+model Room {
+  id            String               @id
+  buildingId    String               @map("building_id")
+  floorId       String               @map("floor_id")
+  roomNumber    String               @map("room_number")
+  type          String
+  capacity      Int
+  occupiedCount Int                  @default(0) @map("occupied_count")
+  detectedCount Int                  @default(0) @map("detected_count")
+  status        String               @default("normal")
+  building      Building             @relation(fields: [buildingId], references: [id])
+  floor         Floor                @relation(fields: [floorId], references: [id])
+  elderly       Elderly[]
+  devices       Device[]
+  alerts        Alert[]
+  fallEvents    FallEvent[]
+  lastAlertTime DateTime?            @map("last_alert_time")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+
+  @@map("rooms")
+}
+
+model Elderly {
+  id              String              @id
+  name            String
+  age             Int
+  gender          String
+  roomId          String              @map("room_id")
+  room            Room                @relation(fields: [roomId], references: [id])
+  careLevel       Int                 @map("care_level")
+  riskLevel       String              @default("normal") @map("risk_level")
+  currentStatus   String              @default("normal") @map("current_status")
+  isNightMonitor  Boolean             @default(false) @map("is_night_monitor")
+  isAlone         Boolean             @default(false) @map("is_alone")
+  avatar          String?
+  lastUpdateTime  DateTime?           @map("last_update_time")
+  emergencyContacts EmergencyContact[]
+  medicalHistories MedicalHistory[]
+  devices         Device[]
+  alerts          Alert[]
+  fallEvents      FallEvent[]
+  careTasks       CareTask[]
+  healthRecords   HealthRecord[]
+  vitalSigns      VitalSignRaw[]
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+
+  @@map("elderly")
+}
+
+model EmergencyContact {
+  id        String  @id
+  elderlyId String  @map("elderly_id")
+  elderly   Elderly @relation(fields: [elderlyId], references: [id])
+  name      String
+  phone     String
+  relation  String
+  isPrimary Boolean @default(false) @map("is_primary")
+
+  @@map("emergency_contacts")
+}
+
+model MedicalHistory {
+  id            String   @id
+  elderlyId     String   @map("elderly_id")
+  elderly       Elderly  @relation(fields: [elderlyId], references: [id])
+  diseaseName   String   @map("disease_name")
+  diagnosedDate DateTime? @map("diagnosed_date")
+  status        String   @default("active")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@map("medical_histories")
+}
+
+model User {
+  id          String           @id
+  name        String
+  role        String
+  phone       String   @unique
+  avatar      String?
+  passwordHash String          @map("password_hash")
+  status      String           @default("active")
+  lastLoginAt DateTime?        @map("last_login_at")
+  permissions UserPermission[]
+  handledAlerts Alert[]        @relation("AlertHandler")
+  assignedTasks CareTask[]
+  createdHealthRecords HealthRecord[]
+  shiftRecords  ShiftRecord[]
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model UserPermission {
+  id             String @id
+  userId         String @map("user_id")
+  user           User   @relation(fields: [userId], references: [id])
+  permissionCode String @map("permission_code")
+
+  @@map("user_permissions")
+}
+
+model Device {
+  id              String   @id
+  type            String
+  name            String
+  status          String   @default("online")
+  batteryLevel    Int?     @map("battery_level")
+  signalStrength  Int?     @map("signal_strength")
+  roomId          String?  @map("room_id")
+  room            Room?    @relation(fields: [roomId], references: [id])
+  elderlyId       String?  @map("elderly_id")
+  elderly         Elderly? @relation(fields: [elderlyId], references: [id])
+  firmwareVersion String   @map("firmware_version")
+  lastOnlineAt    DateTime @map("last_online_at")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("devices")
+}
+
+model Alert {
+  id          String    @id
+  type        String
+  level       String
+  status      String    @default("pending")
+  roomId      String    @map("room_id")
+  room        Room      @relation(fields: [roomId], references: [id])
+  elderlyId   String?   @map("elderly_id")
+  elderly     Elderly?  @relation(fields: [elderlyId], references: [id])
+  message     String
+  confidence  Float?
+  handledBy   String?   @map("handled_by")
+  handler     User?     @relation("AlertHandler", fields: [handledBy], references: [id])
+  handledAt   DateTime? @map("handled_at")
+  handleNote  String?   @map("handle_note")
+  videoUrl    String?   @map("video_url")
+  fallEvents  FallEvent[]
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("alerts")
+}
+
+model FallEvent {
+  id             String    @id
+  alertId        String?   @map("alert_id")
+  alert          Alert?    @relation(fields: [alertId], references: [id])
+  roomId         String    @map("room_id")
+  room           Room      @relation(fields: [roomId], references: [id])
+  elderlyId      String    @map("elderly_id")
+  elderly        Elderly   @relation(fields: [elderlyId], references: [id])
+  confidence     Float
+  status         String    @default("pending")
+  durationSeconds Int?     @map("duration_seconds")
+  isFalseAlarm   Boolean   @default(false) @map("is_false_alarm")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@map("fall_events")
+}
+
+model CareTask {
+  id          String    @id
+  type        String
+  title       String
+  description String
+  assignedTo  String    @map("assigned_to")
+  assignee    User      @relation(fields: [assignedTo], references: [id])
+  elderlyId   String?   @map("elderly_id")
+  elderly     Elderly?  @relation(fields: [elderlyId], references: [id])
+  roomNumber  String?   @map("room_number")
+  status      String    @default("pending")
+  priority    String    @default("medium")
+  deadline    DateTime?
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@map("care_tasks")
+}
+
+model HealthRecord {
+  id              String   @id
+  elderlyId       String   @map("elderly_id")
+  elderly         Elderly  @relation(fields: [elderlyId], references: [id])
+  recordDate      DateTime @map("record_date")
+  type            String
+  avgHeartRate    Int?     @map("avg_heart_rate")
+  maxHeartRate    Int?     @map("max_heart_rate")
+  minHeartRate    Int?     @map("min_heart_rate")
+  avgBreathRate   Int?     @map("avg_breath_rate")
+  abnormalEvents  Int      @default(0) @map("abnormal_events")
+  summary         String
+  createdBy       String   @map("created_by")
+  creator         User     @relation(fields: [createdBy], references: [id])
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("health_records")
+}
+
+model Notification {
+  id          String    @id
+  type        String
+  subtype     String
+  title       String
+  summary     String
+  content     String
+  priority    String    @default("medium")
+  source      String
+  relatedId   String?   @map("related_id")
+  relatedType String?   @map("related_type")
+  relatedName String?   @map("related_name")
+  isRead      Boolean   @default(false) @map("is_read")
+  isStarred   Boolean   @default(false) @map("is_starred")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@map("notifications")
+}
+
+model VitalSignRaw {
+  time             DateTime @db.Timestamptz
+  elderlyId        String   @map("elderly_id")
+  elderly          Elderly  @relation(fields: [elderlyId], references: [id])
+  heartRate        Int      @map("heart_rate")
+  heartRateStatus  String   @map("heart_rate_status")
+  breathRate       Int      @map("breath_rate")
+  breathStatus     String   @map("breath_status")
+  heartbeatRhythm  String   @map("heartbeat_rhythm")
+  bodyMovement     Int      @map("body_movement")
+
+  @@id([time, elderlyId])
+  @@map("vital_sign_raw")
+}
+
+model AuditLog {
+  id         String   @id
+  userId     String?  @map("user_id")
+  userName   String?  @map("user_name")
+  userRole   String?  @map("user_role")
+  action     String
+  module     String
+  targetId   String?  @map("target_id")
+  targetType String?  @map("target_type")
+  detail     String?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}
+
+model SystemSetting {
+  id         String   @id
+  key        String   @unique
+  value      String
+  category   String
+  label      String
+  valueType  String   @default("string") @map("value_type")
+  options    String?
+  sortOrder  Int      @default(0) @map("sort_order")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+model AlertRule {
+  id             String   @id
+  name           String
+  type           String
+  conditionField String   @map("condition_field")
+  operator       String
+  threshold      Float
+  duration       Int      @default(0)
+  level          String
+  enabled        Boolean  @default(true)
+  notifyRoles    String   @default("[]") @map("notify_roles")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("alert_rules")
+}
+
+model TaskTemplate {
+  id          String   @id
+  name        String
+  type        String
+  title       String
+  description String
+  priority    String   @default("medium")
+  deadlineHours Int?   @map("deadline_hours")
+  applicableRoles String @default("[]") @map("applicable_roles")
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("task_templates")
+}
+
+model ShiftRecord {
+  id        String   @id
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  date      DateTime
+  shiftType String   @map("shift_type")
+  startTime DateTime @map("start_time")
+  endTime   DateTime @map("end_time")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("shift_records")
+}
